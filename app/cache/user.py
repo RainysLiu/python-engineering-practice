@@ -51,7 +51,6 @@ def get_user_cache(
         logger.warning(
             "Invalid user cache data: user_id=%s",
             user_id,
-            exc_info=True,
         )
         return None
 

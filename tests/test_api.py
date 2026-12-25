@@ -203,7 +203,9 @@ def test_get_user_cache_hit(
 
     redis_mock.get.return_value = json.dumps(cached_user)
 
-    response = client.get("/users/100")
+    with patch("app.services.user.user_repository.get_user_by_id") as mock_get_user:
+        response = client.get("/users/100")
+        mock_get_user.assert_not_called()
 
     assert response.status_code == 200
     assert response.json() == cached_user

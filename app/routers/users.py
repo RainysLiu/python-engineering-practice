@@ -33,10 +33,8 @@ def get_user(
     redis_client: RedisClient,
     db: Annotated[Session, Depends(get_db)],
 ) -> UserResponse:
-    user = UserService.get_user_by_id(
+    return UserService.get_user_by_id(
         db,
         redis_client,
         user_id,
     )
-
-    return UserResponse.model_validate(user)
