@@ -1,6 +1,7 @@
-from typing import Annotated, TypedDict
+from typing import Annotated, TypedDict, cast
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
+from redis import Redis
 
 
 class CurrentUser(TypedDict):
@@ -26,3 +27,10 @@ def require_admin(
         )
 
     return current_user
+
+
+def get_redis(request: Request) -> Redis:
+    return cast(Redis, request.app.state.redis)
+
+
+RedisClient = Annotated[Redis, Depends(get_redis)]

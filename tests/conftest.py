@@ -1,13 +1,16 @@
 import os
 from collections.abc import Generator
+from unittest.mock import MagicMock
 
 import pytest
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
+from redis import Redis
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base, get_db
+from app.dependencies import get_redis
 from app.main import app
 
 load_dotenv()
@@ -74,13 +77,31 @@ def db_session() -> Generator[Session, None, None]:
 
 
 @pytest.fixture
-def client(db_session: Session) -> Generator[TestClient, None, None]:
+def redis_mock() -> MagicMock:
+    mock = MagicMock(spec=Redis)
+
+    mock.get.return_value = None
+    mock.set.return_value = True
+    mock.delete.return_value = 1
+    mock.ping.return_value = True
+
+    return mock
+
+
+@pytest.fixture
+def client(
+    db_session: Session, redis_mock: MagicMock
+) -> Generator[TestClient, None, None]:
     original_overrides = app.dependency_overrides.copy()
 
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
+    def override_get_redis() -> Redis:
+        return redis_mock
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_redis] = override_get_redis
 
     try:
         with TestClient(app) as test_client:

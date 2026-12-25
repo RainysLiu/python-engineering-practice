@@ -1,6 +1,8 @@
 import logging
 import time
 import uuid
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Request
@@ -10,8 +12,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
-from app.dependencies import CurrentUser, get_current_user, require_admin
+from app.dependencies import CurrentUser, RedisClient, get_current_user, require_admin
 from app.exceptions import UserNotFoundError
+from app.redis_client import create_redis_client
 from app.routers.users import router as users_router
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.user import UserAlreadyExistsError
@@ -23,10 +26,22 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(
-    title="Python Engineering Practice",
-    version="1.0.0",
-)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+    redis_client = create_redis_client()
+    app.state.redis = redis_client
+
+    logger.info("Redis client initialized")
+
+    try:
+        yield
+    finally:
+        redis_client.close()
+        logger.info("Redis client closed")
+
+
+app = FastAPI(title="Python Engineering Practice", version="1.0.0", lifespan=lifespan)
 
 app.include_router(
     users_router,
@@ -189,3 +204,10 @@ def get_admin(
     ],
 ) -> dict[str, CurrentUser]:
     return {"user": current_user}
+
+
+@app.get("/redis-check")
+def redis_check(redis_client: RedisClient) -> dict[str, str]:
+    redis_client.ping()
+
+    return {"status": "ok"}
