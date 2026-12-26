@@ -1,10 +1,6 @@
-from typing import Annotated
+from fastapi import APIRouter, status
 
-from fastapi import APIRouter, Depends, status
-from sqlalchemy.orm import Session
-
-from app.database import get_db
-from app.dependencies import RedisClient
+from app.dependencies import DBSessionDep, RedisClientDep
 from app.schemas.user import UserCreate, UserResponse
 from app.services.user import UserService
 
@@ -14,8 +10,8 @@ router = APIRouter()
 @router.post("/", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 def create_user(
     user_info: UserCreate,
-    db: Annotated[Session, Depends(get_db)],
-    redis_client: RedisClient,
+    db: DBSessionDep,
+    redis_client: RedisClientDep,
 ) -> UserResponse:
     user = UserService.create_user(
         db,
@@ -30,8 +26,8 @@ def create_user(
 @router.get("/{user_id}", response_model=UserResponse)
 def get_user(
     user_id: int,
-    redis_client: RedisClient,
-    db: Annotated[Session, Depends(get_db)],
+    redis_client: RedisClientDep,
+    db: DBSessionDep,
 ) -> UserResponse:
     return UserService.get_user_by_id(
         db,

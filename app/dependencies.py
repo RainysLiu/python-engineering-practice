@@ -1,36 +1,32 @@
-from typing import Annotated, TypedDict, cast
+from typing import Annotated, cast
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Request
 from redis import Redis
+from sqlalchemy.orm import Session
 
+from app.database import get_db
+from app.llm.client import LLMClient
+from app.services.chat import ChatService
 
-class CurrentUser(TypedDict):
-    id: int
-    name: str
-    role: str
-
-
-def get_current_user() -> CurrentUser:
-    return {"id": 1, "name": "Alice", "role": "admin"}
-
-
-def require_admin(
-    current_user: Annotated[
-        CurrentUser,
-        Depends(get_current_user),
-    ],
-) -> CurrentUser:
-    if current_user["role"] != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin permission required",
-        )
-
-    return current_user
+DBSessionDep = Annotated[Session, Depends(get_db)]
 
 
 def get_redis(request: Request) -> Redis:
     return cast(Redis, request.app.state.redis)
 
 
-RedisClient = Annotated[Redis, Depends(get_redis)]
+RedisClientDep = Annotated[Redis, Depends(get_redis)]
+
+
+def get_llm_client(request: Request) -> LLMClient:
+    return cast(LLMClient, request.app.state.llm_client)
+
+
+LLMClientDep = Annotated[LLMClient, Depends(get_llm_client)]
+
+
+def get_chat_service(llm_client: LLMClientDep) -> ChatService:
+    return ChatService(llm_client)
+
+
+ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]

@@ -5,9 +5,6 @@ import pytest
 from fastapi.testclient import TestClient
 from redis.exceptions import RedisError
 
-from app.dependencies import CurrentUser, get_current_user
-from app.main import app
-
 
 def test_health_check(client: TestClient) -> None:
     response = client.get("/health")
@@ -122,7 +119,10 @@ def test_get_user_not_found(
     )
 
 
-def test_chat_success(client: TestClient) -> None:
+def test_chat_success(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
     response = client.post(
         "/chat",
         json={
@@ -133,62 +133,17 @@ def test_chat_success(client: TestClient) -> None:
     )
 
     assert response.status_code == 200
-    assert response.json()["answer"] == "You said: Hello"
 
-
-def test_chat_invalid_temperature(client: TestClient) -> None:
-    response = client.post(
-        "/chat",
-        json={
-            "message": "Hello",
-            "model": "qwen",
-            "temperature": 3,
-        },
-    )
-
-    assert response.json()["message"] == "Request validation failed"
-    assert response.json()["code"] == 422
-
-
-def test_get_profile(client: TestClient) -> None:
-    response = client.get("/profile")
-
-    assert response.status_code == 200
-    assert response.json() == {"user": {"id": 1, "name": "Alice", "role": "admin"}}
-
-
-def test_get_admin(client: TestClient) -> None:
-    response = client.get("/admin")
-
-    assert response.status_code == 200
-    assert response.json() == {"user": {"id": 1, "name": "Alice", "role": "admin"}}
-
-
-def override_get_normal_user() -> CurrentUser:
-    return {
-        "id": 2,
-        "name": "Bob",
-        "role": "user",
-    }
-
-
-def test_admin_access_forbidden(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setitem(
-        app.dependency_overrides,
-        get_current_user,
-        override_get_normal_user,
-    )
-
-    response = client.get("/admin")
-
-    assert response.status_code == 403
     assert response.json() == {
-        "code": 403,
-        "message": "Admin permission required",
-        "path": "/admin",
+        "answer": "Mock LLM response",
+        "model": "qwen4-max",
+        "usage": 100,
     }
+
+    llm_mock.chat.assert_called_once_with(
+        message="Hello",
+        temperature=0.7,
+    )
 
 
 def test_get_user_cache_hit(
@@ -283,3 +238,60 @@ def test_get_user_negative_cache_hit(
 
     redis_mock.get.assert_called_once_with("user:999999")
     redis_mock.set.assert_not_called()
+
+
+def test_chat_default_temperature(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
+    response = client.post(
+        "/chat",
+        json={"message": "Hello"},
+    )
+
+    assert response.status_code == 200
+
+    llm_mock.chat.assert_called_once_with(
+        message="Hello",
+        temperature=None,
+    )
+
+
+def test_chat_zero_temperature(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
+    response = client.post(
+        "/chat",
+        json={
+            "message": "Hello",
+            "temperature": 0.0,
+        },
+    )
+
+    assert response.status_code == 200
+
+    llm_mock.chat.assert_called_once_with(
+        message="Hello",
+        temperature=0.0,
+    )
+
+
+@pytest.mark.parametrize("temperature", [-0.1, 2.0, 3.0])
+def test_chat_invalid_temperature(
+    client: TestClient,
+    llm_mock: MagicMock,
+    temperature: float,
+) -> None:
+    response = client.post(
+        "/chat",
+        json={
+            "message": "Hello",
+            "temperature": temperature,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == 422
+
+    llm_mock.chat.assert_not_called()

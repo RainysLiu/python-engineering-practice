@@ -1,6 +1,6 @@
 import os
 from collections.abc import Generator
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from dotenv import load_dotenv
@@ -9,8 +9,10 @@ from redis import Redis
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
 
+from app.config import Settings
 from app.database import Base, get_db
 from app.dependencies import get_redis
+from app.llm.client import LLMClient, LLMResponse
 from app.main import app
 
 load_dotenv()
@@ -89,8 +91,23 @@ def redis_mock() -> MagicMock:
 
 
 @pytest.fixture
+def llm_mock() -> MagicMock:
+    mock = MagicMock(spec=LLMClient)
+
+    mock.chat.return_value = LLMResponse(
+        content="Mock LLM response",
+        model="qwen4-max",
+        total_tokens=100,
+    )
+
+    return mock
+
+
+@pytest.fixture
 def client(
-    db_session: Session, redis_mock: MagicMock
+    db_session: Session,
+    redis_mock: MagicMock,
+    llm_mock: MagicMock,
 ) -> Generator[TestClient, None, None]:
     original_overrides = app.dependency_overrides.copy()
 
@@ -104,7 +121,11 @@ def client(
     app.dependency_overrides[get_redis] = override_get_redis
 
     try:
-        with TestClient(app) as test_client:
+        with (
+            patch("app.main.get_settings", return_value=MagicMock(spec=Settings)),
+            patch("app.main.LLMClient", return_value=llm_mock),
+            TestClient(app) as test_client,
+        ):
             yield test_client
     finally:
         app.dependency_overrides.clear()

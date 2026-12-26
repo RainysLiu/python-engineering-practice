@@ -6,10 +6,10 @@ class ChatRequest(BaseModel):
 
     message: str = Field(min_length=1, max_length=4000)
     model: str = "qwen"
-    temperature: float = Field(default=0.7, ge=0, le=2)
+    temperature: float | None = Field(default=None, ge=0, lt=2)
 
 
 class ChatResponse(BaseModel):
     answer: str
     model: str
-    usage: int
+    usage: int | None = None
