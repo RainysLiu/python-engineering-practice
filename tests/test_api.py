@@ -47,8 +47,14 @@ def test_create_user(client: TestClient) -> None:
     )
 
     assert response.status_code == 201
-    assert response.json() == {
-        "id": response.json()["id"],
+
+    data = response.json()
+
+    assert type(data["id"]) is int
+    assert data["id"] > 0
+
+    assert data == {
+        "id": data["id"],
         "username": "test_create",
         "email": "test_create@example.com",
     }

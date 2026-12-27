@@ -1,7 +1,23 @@
-from openai import OpenAI
+import httpx2
+from openai import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
+    AuthenticationError,
+    OpenAI,
+    RateLimitError,
+)
 from pydantic import BaseModel
 
 from app.config import Settings
+from app.llm.exceptions import (
+    LLMAuthenticationError,
+    LLMConnectionError,
+    LLMError,
+    LLMRateLimitError,
+    LLMResponseError,
+    LLMTimeoutError,
+)
 
 
 class LLMResponse(BaseModel):
@@ -21,7 +37,7 @@ class LLMClient:
             max_retries=settings.llm_max_retries,
         )
 
-    def chat(
+    def _chat(
         self,
         message: str,
         temperature: float | None = None,
@@ -62,7 +78,7 @@ class LLMClient:
         content = "".join(content_parts)
 
         if not content:
-            raise RuntimeError("LLM returned empty content")
+            raise LLMResponseError("LLM returned empty content")
 
         return LLMResponse(
             content=content,
@@ -72,3 +88,29 @@ class LLMClient:
 
     def close(self) -> None:
         self._client.close()
+
+    def chat(
+        self,
+        message: str,
+        temperature: float | None = None,
+    ) -> LLMResponse:
+        try:
+            return self._chat(
+                message=message,
+                temperature=temperature,
+            )
+
+        except (APITimeoutError, httpx2.TimeoutException) as exc:
+            raise LLMTimeoutError("LLM request timed out") from exc
+
+        except (APIConnectionError, httpx2.TransportError) as exc:
+            raise LLMConnectionError("Failed to connect to LLM service") from exc
+
+        except RateLimitError as exc:
+            raise LLMRateLimitError("LLM provider rate limit exceeded") from exc
+
+        except AuthenticationError as exc:
+            raise LLMAuthenticationError("LLM provider authentication failed") from exc
+
+        except APIError as exc:
+            raise LLMError("LLM provider request failed") from exc

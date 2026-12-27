@@ -12,8 +12,10 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 
 from app.config import get_settings
+from app.exception_handlers import llm_exception_handler
 from app.exceptions import UserNotFoundError
 from app.llm.client import LLMClient
+from app.llm.exceptions import LLMError
 from app.redis_client import create_redis_client
 from app.routers.chat import router as chat_router
 from app.routers.health import router as health_router
@@ -53,6 +55,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
 
 app = FastAPI(title="Python Engineering Practice", version="1.0.0", lifespan=lifespan)
+
+app.add_exception_handler(
+    LLMError,
+    llm_exception_handler,
+)
 
 app.include_router(health_router, tags=["Health"])
 app.include_router(

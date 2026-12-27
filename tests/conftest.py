@@ -23,6 +23,9 @@ TEST_DATABASE_PASSWORD = os.getenv("POSTGRES_PASSWORD")
 if not TEST_DATABASE_NAME:
     raise RuntimeError("TEST_DATABASE_NAME is not configured")
 
+if TEST_DATABASE_NAME != "python_engineering_test":
+    raise RuntimeError(f"Refusing to run tests against database: {TEST_DATABASE_NAME}")
+
 if not TEST_DATABASE_PASSWORD:
     raise RuntimeError("POSTGRES_PASSWORD is not configured")
 
@@ -41,7 +44,7 @@ test_engine = create_engine(
 )
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def setup_test_database() -> Generator[None, None, None]:
     Base.metadata.create_all(bind=test_engine)
 
@@ -55,7 +58,9 @@ def setup_test_database() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def db_session() -> Generator[Session, None, None]:
+def db_session(
+    setup_test_database: None,
+) -> Generator[Session, None, None]:
     connection = test_engine.connect()
     transaction = connection.begin()
 

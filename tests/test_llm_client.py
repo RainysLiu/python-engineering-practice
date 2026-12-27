@@ -1,11 +1,27 @@
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 
+import httpx2
 import pytest
+from openai import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
+    AuthenticationError,
+    RateLimitError,
+)
 from pydantic import HttpUrl, SecretStr
 
 from app.config import Settings
 from app.llm.client import LLMClient
+from app.llm.exceptions import (
+    LLMAuthenticationError,
+    LLMConnectionError,
+    LLMError,
+    LLMRateLimitError,
+    LLMResponseError,
+    LLMTimeoutError,
+)
 
 
 @pytest.fixture
@@ -147,7 +163,7 @@ def test_chat_empty_content(
     openai_mock.chat.completions.create.return_value = stream
 
     with pytest.raises(
-        RuntimeError,
+        LLMResponseError,
         match="LLM returned empty content",
     ):
         llm_client.chat("Hello")
@@ -184,3 +200,153 @@ def test_close_client(
     client.close()
 
     openai_mock.close.assert_called_once()
+
+
+def make_request() -> httpx2.Request:
+    return httpx2.Request(
+        method="POST",
+        url="https://example.com/v1/chat/completions",
+    )
+
+
+def test_chat_timeout(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    error = APITimeoutError(request=make_request())
+
+    openai_mock.chat.completions.create.side_effect = error
+
+    with pytest.raises(LLMTimeoutError) as exc_info:
+        llm_client.chat("Hello")
+
+    assert exc_info.value.__cause__ is error
+
+    openai_mock.chat.completions.create.assert_called_once()
+
+
+def make_response(status_code: int) -> httpx2.Response:
+    return httpx2.Response(
+        status_code=status_code,
+        request=make_request(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_error"),
+    [
+        pytest.param(
+            APIConnectionError(request=make_request()),
+            LLMConnectionError,
+            id="connection-error",
+        ),
+        pytest.param(
+            RateLimitError(
+                "Rate limit exceeded",
+                response=make_response(429),
+                body=None,
+            ),
+            LLMRateLimitError,
+            id="rate-limit-error",
+        ),
+        pytest.param(
+            AuthenticationError(
+                "Invalid API key",
+                response=make_response(401),
+                body=None,
+            ),
+            LLMAuthenticationError,
+            id="authentication-error",
+        ),
+        pytest.param(
+            APIError(
+                "Unknown API error",
+                request=make_request(),
+                body=None,
+            ),
+            LLMError,
+            id="generic-api-error",
+        ),
+    ],
+)
+def test_chat_sdk_error(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+    error: APIError,
+    expected_error: type[LLMError],
+) -> None:
+    openai_mock.chat.completions.create.side_effect = error
+
+    with pytest.raises(expected_error) as exc_info:
+        llm_client.chat("Hello")
+
+    assert type(exc_info.value) is expected_error
+    assert exc_info.value.__cause__ is error
+
+    openai_mock.chat.completions.create.assert_called_once()
+
+
+def make_broken_stream(
+    error: Exception,
+) -> Generator[MagicMock, None, None]:
+    yield make_chunk("Hello")
+    yield make_chunk(" World")
+
+    raise error
+
+
+@pytest.mark.parametrize(
+    ("error", "expected_error"),
+    [
+        pytest.param(
+            httpx2.ReadTimeout(
+                "Read timed out",
+                request=make_request(),
+            ),
+            LLMTimeoutError,
+            id="stream-read-timeout",
+        ),
+        pytest.param(
+            httpx2.ReadError(
+                "Connection interrupted",
+                request=make_request(),
+            ),
+            LLMConnectionError,
+            id="stream-read-error",
+        ),
+    ],
+)
+def test_chat_stream_error(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+    error: httpx2.TransportError,
+    expected_error: type[LLMError],
+) -> None:
+    stream = MagicMock()
+    stream.__iter__.return_value = make_broken_stream(error)
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    with pytest.raises(expected_error) as exc_info:
+        llm_client.chat("Hello")
+
+    assert type(exc_info.value) is expected_error
+    assert exc_info.value.__cause__ is error
+
+    openai_mock.chat.completions.create.assert_called_once()
+    stream.__enter__.assert_called_once()
+    stream.__exit__.assert_called_once()
+
+
+def test_chat_unexpected_error(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    error = AttributeError("Unexpected programming error")
+
+    openai_mock.chat.completions.create.side_effect = error
+
+    with pytest.raises(AttributeError) as exc_info:
+        llm_client.chat("Hello")
+
+    assert exc_info.value is error
