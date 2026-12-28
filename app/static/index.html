@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>AI Chat Playground</title>
+
+    <link rel="stylesheet" href="/static/style.css">
+
+    <script type="module" src="/static/app.js"></script>
+</head>
+
+<body>
+    <main class="container">
+        <header>
+            <h1>AI Chat Playground</h1>
+            <p>FastAPI · Multi-Provider · SSE</p>
+        </header>
+
+        <section id="messages" class="messages">
+            <div class="empty-state" id="empty-state">
+                开始一次 AI 对话
+            </div>
+        </section>
+
+        <section class="status-bar">
+            <span id="status">Ready</span>
+            <span id="model">Model: -</span>
+            <span id="usage">Tokens: -</span>
+        </section>
+
+        <form id="chat-form">
+            <textarea
+                id="message-input"
+                placeholder="输入问题，Enter 发送，Shift + Enter 换行"
+                rows="3"
+                required
+            ></textarea>
+
+            <div class="actions">
+                <button id="clear-btn" type="button">
+                    清空
+                </button>
+
+                <button id="stop-btn" type="button" disabled>
+                    停止生成
+                </button>
+
+                <button id="send-btn" type="submit">
+                    发送
+                </button>
+            </div>
+        </form>
+    </main>
+</body>
+</html>
