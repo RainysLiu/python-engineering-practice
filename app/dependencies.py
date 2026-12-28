@@ -4,7 +4,7 @@ from fastapi import Depends, Request
 from redis import Redis
 from sqlalchemy.orm import Session
 
-from app.database import get_db
+from app.core.database import get_db
 from app.llm.client import LLMClient
 from app.services.chat import ChatService
 

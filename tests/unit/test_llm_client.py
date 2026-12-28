@@ -12,7 +12,7 @@ from openai import (
 )
 from pydantic import HttpUrl, SecretStr
 
-from app.config import Settings
+from app.core.config import Settings
 from app.llm.client import LLMClient
 from app.llm.exceptions import (
     LLMAuthenticationError,

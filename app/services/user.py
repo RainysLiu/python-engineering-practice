@@ -5,16 +5,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.cache import user as user_cache
-from app.exceptions import UserNotFoundError
+from app.exceptions import UserAlreadyExistsError, UserNotFoundError
 from app.models.user import User
 from app.repositories import user as user_repository
 from app.schemas.user import UserResponse
 
 logger = logging.getLogger(__name__)
-
-
-class UserAlreadyExistsError(Exception):
-    pass
 
 
 class UserService:

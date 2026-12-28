@@ -9,7 +9,7 @@ from openai import (
 )
 from pydantic import BaseModel
 
-from app.config import Settings
+from app.core.config import Settings
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,

@@ -9,8 +9,8 @@ from redis import Redis
 from sqlalchemy import URL, create_engine
 from sqlalchemy.orm import Session
 
-from app.config import Settings
-from app.database import Base, get_db
+from app.core.config import Settings
+from app.core.database import Base, get_db
 from app.dependencies import get_redis
 from app.llm.client import LLMClient, LLMResponse
 from app.main import app

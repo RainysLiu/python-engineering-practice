@@ -1,9 +1,12 @@
 import logging
 from typing import Final
 
-from fastapi import Request, status
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.exceptions import UserAlreadyExistsError, UserNotFoundError
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -71,3 +74,113 @@ async def llm_exception_handler(
             "path": request.url.path,
         },
     )
+
+
+main_logger = logging.getLogger("app.main")
+
+
+async def http_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": exc.status_code,
+            "message": str(exc.detail),
+            "path": request.url.path,
+        },
+        headers=exc.headers,
+    )
+
+
+async def validation_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, RequestValidationError):
+        raise exc
+
+    return JSONResponse(
+        status_code=422,
+        content={
+            "code": 422,
+            "message": "Request validation failed",
+            "errors": [
+                {
+                    "loc": error["loc"],
+                    "msg": error["msg"],
+                    "type": error["type"],
+                }
+                for error in exc.errors()
+            ],
+            "path": request.url.path,
+        },
+    )
+
+
+async def global_exception_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    main_logger.exception(
+        "Unhandled exception: %s %s request_id=%s",
+        request.method,
+        request.url.path,
+        getattr(request.state, "request_id", None),
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": 500,
+            "message": "Internal server error",
+            "path": request.url.path,
+        },
+    )
+
+
+async def user_not_found_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, UserNotFoundError):
+        raise exc
+
+    return JSONResponse(
+        status_code=404,
+        content={
+            "code": 404,
+            "message": str(exc),
+            "path": request.url.path,
+        },
+    )
+
+
+async def user_exists_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, UserAlreadyExistsError):
+        raise exc
+
+    return JSONResponse(
+        status_code=409,
+        content={
+            "code": 409,
+            "message": str(exc),
+            "path": request.url.path,
+        },
+    )
+
+
+def register_exception_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(LLMError, llm_exception_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(Exception, global_exception_handler)
+    app.add_exception_handler(UserNotFoundError, user_not_found_handler)
+    app.add_exception_handler(UserAlreadyExistsError, user_exists_handler)

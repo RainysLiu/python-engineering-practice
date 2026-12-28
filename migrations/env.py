@@ -2,7 +2,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
-from app.database import Base, engine
+from app.core.database import Base, engine
 from app.models.user import User  # noqa: F401
 
 # this is the Alembic Config object, which provides
