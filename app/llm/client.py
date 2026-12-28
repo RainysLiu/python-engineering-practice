@@ -1,3 +1,5 @@
+from collections.abc import Iterator
+
 import httpx2
 from openai import (
     APIConnectionError,
@@ -26,6 +28,11 @@ class LLMResponse(BaseModel):
     total_tokens: int | None = None
 
 
+class LLMStreamChunk(BaseModel):
+    content: str = ""
+    total_tokens: int | None = None
+
+
 class LLMClient:
     def __init__(self, settings: LLMConfig) -> None:
         self._settings = settings
@@ -37,11 +44,15 @@ class LLMClient:
             max_retries=settings.llm_max_retries,
         )
 
-    def _chat(
+    @property
+    def model(self) -> str:
+        return self._settings.llm_model
+
+    def _stream_chat(
         self,
         message: str,
         temperature: float | None = None,
-    ) -> LLMResponse:
+    ) -> Iterator[LLMStreamChunk]:
         response = self._client.chat.completions.create(
             model=self._settings.llm_model,
             messages=[
@@ -59,13 +70,14 @@ class LLMClient:
             stream_options={"include_usage": True},
         )
 
-        content_parts: list[str] = []
-        total_tokens: int | None = None
+        has_content = False
 
         with response:
             for chunk in response:
                 if chunk.usage is not None:
-                    total_tokens = chunk.usage.total_tokens
+                    yield LLMStreamChunk(
+                        total_tokens=chunk.usage.total_tokens,
+                    )
 
                 if not chunk.choices:
                     continue
@@ -73,29 +85,22 @@ class LLMClient:
                 delta = chunk.choices[0].delta
 
                 if delta.content:
-                    content_parts.append(delta.content)
+                    has_content = True
 
-        content = "".join(content_parts)
+                    yield LLMStreamChunk(
+                        content=delta.content,
+                    )
 
-        if not content:
+        if not has_content:
             raise LLMResponseError("LLM returned empty content")
 
-        return LLMResponse(
-            content=content,
-            model=self._settings.llm_model,
-            total_tokens=total_tokens,
-        )
-
-    def close(self) -> None:
-        self._client.close()
-
-    def chat(
+    def stream_chat(
         self,
         message: str,
         temperature: float | None = None,
-    ) -> LLMResponse:
+    ) -> Iterator[LLMStreamChunk]:
         try:
-            return self._chat(
+            yield from self._stream_chat(
                 message=message,
                 temperature=temperature,
             )
@@ -114,3 +119,30 @@ class LLMClient:
 
         except APIError as exc:
             raise LLMError("LLM provider request failed") from exc
+
+    def chat(
+        self,
+        message: str,
+        temperature: float | None = None,
+    ) -> LLMResponse:
+        content_parts: list[str] = []
+        total_tokens: int | None = None
+
+        for chunk in self.stream_chat(
+            message=message,
+            temperature=temperature,
+        ):
+            if chunk.content:
+                content_parts.append(chunk.content)
+
+            if chunk.total_tokens is not None:
+                total_tokens = chunk.total_tokens
+
+        return LLMResponse(
+            content="".join(content_parts),
+            model=self._settings.llm_model,
+            total_tokens=total_tokens,
+        )
+
+    def close(self) -> None:
+        self._client.close()

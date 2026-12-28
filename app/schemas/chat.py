@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -12,3 +14,26 @@ class ChatResponse(BaseModel):
     answer: str
     model: str
     usage: int | None = None
+
+
+class ChatStreamMessage(BaseModel):
+    event: Literal["message"] = "message"
+    content: str
+
+
+class ChatStreamDone(BaseModel):
+    event: Literal["done"] = "done"
+    model: str
+    usage: int | None = None
+
+
+type ChatStreamEvent = ChatStreamMessage | ChatStreamDone
+
+
+class ChatStreamError(BaseModel):
+    event: Literal["error"] = "error"
+    code: int
+    message: str
+
+
+type SSEEvent = ChatStreamEvent | ChatStreamError

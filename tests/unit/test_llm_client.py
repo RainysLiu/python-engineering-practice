@@ -13,7 +13,7 @@ from openai import (
 from pydantic import HttpUrl, SecretStr
 
 from app.core.config import LLMConfig
-from app.llm.client import LLMClient
+from app.llm.client import LLMClient, LLMStreamChunk
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -350,3 +350,124 @@ def test_chat_unexpected_error(
         llm_client.chat("Hello")
 
     assert exc_info.value is error
+
+
+def test_stream_chat_success(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    stream = make_stream(
+        [
+            make_chunk("Hello"),
+            make_chunk(" "),
+            make_chunk("World"),
+            make_usage_chunk(100),
+        ]
+    )
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    chunks = list(llm_client.stream_chat("Hello"))
+
+    assert chunks == [
+        LLMStreamChunk(content="Hello"),
+        LLMStreamChunk(content=" "),
+        LLMStreamChunk(content="World"),
+        LLMStreamChunk(total_tokens=100),
+    ]
+
+    stream.__enter__.assert_called_once()
+    stream.__exit__.assert_called_once()
+
+
+def test_stream_chat_lazy_execution(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    stream = make_stream(
+        [
+            make_chunk("Hello"),
+            make_chunk("World"),
+        ]
+    )
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    generator = llm_client.stream_chat("Hello")
+
+    openai_mock.chat.completions.create.assert_not_called()
+
+    first_chunk = next(generator)
+
+    assert first_chunk.content == "Hello"
+
+    openai_mock.chat.completions.create.assert_called_once()
+
+    remaining_chunks = list(generator)
+
+    assert remaining_chunks == [
+        LLMStreamChunk(content="World"),
+    ]
+
+
+def test_stream_chat_read_error(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    error = httpx2.ReadTimeout(
+        "Stream timeout",
+        request=make_request(),
+    )
+
+    def broken_stream() -> Generator[MagicMock, None, None]:
+        yield make_chunk("Hello")
+        raise error
+
+    stream = MagicMock()
+    stream.__iter__.return_value = broken_stream()
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    generator = llm_client.stream_chat("Hello")
+
+    first_chunk = next(generator)
+
+    assert first_chunk.content == "Hello"
+
+    with pytest.raises(LLMTimeoutError) as exc_info:
+        next(generator)
+
+    assert exc_info.value.__cause__ is error
+
+    stream.__exit__.assert_called_once()
+
+
+def test_stream_chat_early_close(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    stream = make_stream(
+        [
+            make_chunk("Hello"),
+            make_chunk("World"),
+        ]
+    )
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    generator = llm_client.stream_chat("Hello")
+
+    first_chunk = next(generator)
+
+    assert first_chunk.content == "Hello"
+
+    stream.__exit__.assert_not_called()
+
+    assert isinstance(generator, Generator)
+
+    generator.close()
+
+    stream.__exit__.assert_called_once()
+
+    with pytest.raises(StopIteration):
+        next(generator)

@@ -1,8 +1,11 @@
+import json
+from collections.abc import Iterator
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.llm.client import LLMStreamChunk
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -162,3 +165,122 @@ def test_chat_timeout(
         "path": "/chat",
     }
     llm_mock.chat.assert_called_once_with(message="Hello", temperature=None)
+
+
+def test_stream_chat_success(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
+    llm_mock.model = "test-model"
+
+    llm_mock.stream_chat.return_value = iter(
+        [
+            LLMStreamChunk(content="Hello"),
+            LLMStreamChunk(content="\n世界"),
+            LLMStreamChunk(total_tokens=100),
+        ]
+    )
+
+    response = client.post(
+        "/chat/stream",
+        json={
+            "message": "Hello",
+            "temperature": 0.5,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers["x-accel-buffering"] == "no"
+
+    assert response.text.endswith("\n\n")
+
+    events = response.text.removesuffix("\n\n").split("\n\n")
+
+    assert len(events) == 3
+
+    assert events[0].startswith("event: message\n")
+    assert events[1].startswith("event: message\n")
+    assert events[2].startswith("event: done\n")
+
+    assert json.loads(events[0].split("data: ", 1)[1]) == {
+        "content": "Hello",
+    }
+
+    assert json.loads(events[1].split("data: ", 1)[1]) == {
+        "content": "\n世界",
+    }
+
+    assert json.loads(events[2].split("data: ", 1)[1]) == {
+        "model": "test-model",
+        "usage": 100,
+    }
+
+    llm_mock.stream_chat.assert_called_once_with(
+        message="Hello",
+        temperature=0.5,
+    )
+
+
+def test_stream_chat_invalid_temperature(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
+    response = client.post(
+        "/chat/stream",
+        json={
+            "message": "Hello",
+            "temperature": 3.0,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/json")
+
+    body = response.json()
+
+    assert body["code"] == 422
+    assert body["message"] == "Request validation failed"
+    assert body["path"] == "/chat/stream"
+
+    llm_mock.stream_chat.assert_not_called()
+
+
+def test_stream_chat_error(
+    client: TestClient,
+    llm_mock: MagicMock,
+) -> None:
+    def broken_stream() -> Iterator[LLMStreamChunk]:
+        yield LLMStreamChunk(content="Hello")
+        raise LLMTimeoutError("LLM request timed out")
+
+    llm_mock.stream_chat.return_value = broken_stream()
+
+    response = client.post(
+        "/chat/stream",
+        json={"message": "Hello"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+
+    assert response.text.endswith("\n\n")
+
+    events = response.text.removesuffix("\n\n").split("\n\n")
+
+    assert len(events) == 2
+
+    assert events[0].startswith("event: message\n")
+    assert events[1].startswith("event: error\n")
+
+    assert json.loads(events[0].split("data: ", 1)[1]) == {
+        "content": "Hello",
+    }
+
+    assert json.loads(events[1].split("data: ", 1)[1]) == {
+        "code": 504,
+        "message": "LLM request timed out",
+    }
+
+    assert "event: done" not in response.text
