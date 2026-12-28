@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     redis_client = create_redis_client()
     try:
-        llm_client = LLMClient(settings)
+        llm_client = LLMClient(settings.get_llm_config())
         try:
             app.state.redis = redis_client
             app.state.llm_client = llm_client

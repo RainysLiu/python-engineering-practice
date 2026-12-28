@@ -9,7 +9,7 @@ from openai import (
 )
 from pydantic import BaseModel
 
-from app.core.config import Settings
+from app.core.config import LLMConfig
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -27,7 +27,7 @@ class LLMResponse(BaseModel):
 
 
 class LLMClient:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: LLMConfig) -> None:
         self._settings = settings
 
         self._client = OpenAI(

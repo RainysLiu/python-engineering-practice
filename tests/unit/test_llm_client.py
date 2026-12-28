@@ -12,7 +12,7 @@ from openai import (
 )
 from pydantic import HttpUrl, SecretStr
 
-from app.core.config import Settings
+from app.core.config import LLMConfig
 from app.llm.client import LLMClient
 from app.llm.exceptions import (
     LLMAuthenticationError,
@@ -25,8 +25,8 @@ from app.llm.exceptions import (
 
 
 @pytest.fixture
-def settings() -> Settings:
-    return Settings(
+def settings() -> LLMConfig:
+    return LLMConfig(
         llm_api_key=SecretStr("fake-api-key"),
         llm_base_url=HttpUrl("https://example.com/v1"),
         llm_model="test-model",
@@ -44,7 +44,7 @@ def openai_mock() -> Generator[MagicMock, None, None]:
 
 @pytest.fixture
 def llm_client(
-    settings: Settings,
+    settings: LLMConfig,
     openai_mock: MagicMock,
 ) -> Generator[LLMClient, None, None]:
     client = LLMClient(settings)
@@ -192,7 +192,7 @@ def test_chat_skip_empty_chunks(
 
 
 def test_close_client(
-    settings: Settings,
+    settings: LLMConfig,
     openai_mock: MagicMock,
 ) -> None:
     client = LLMClient(settings)
