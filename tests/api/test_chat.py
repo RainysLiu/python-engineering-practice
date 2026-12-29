@@ -5,7 +5,6 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.llm.client import LLMStreamChunk
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -14,6 +13,7 @@ from app.llm.exceptions import (
     LLMResponseError,
     LLMTimeoutError,
 )
+from app.llm.schemas import LLMMessage, LLMStreamChunk
 
 
 def test_chat_success(
@@ -37,7 +37,7 @@ def test_chat_success(
     }
 
     llm_mock.chat.assert_called_once_with(
-        message="Hello",
+        messages=[LLMMessage(role="user", content="Hello")],
         temperature=0.7,
     )
 
@@ -54,7 +54,7 @@ def test_chat_default_temperature(
     assert response.status_code == 200
 
     llm_mock.chat.assert_called_once_with(
-        message="Hello",
+        messages=[LLMMessage(role="user", content="Hello")],
         temperature=None,
     )
 
@@ -74,7 +74,7 @@ def test_chat_zero_temperature(
     assert response.status_code == 200
 
     llm_mock.chat.assert_called_once_with(
-        message="Hello",
+        messages=[LLMMessage(role="user", content="Hello")],
         temperature=0.0,
     )
 
@@ -164,7 +164,9 @@ def test_chat_timeout(
         "message": expected_message,
         "path": "/chat",
     }
-    llm_mock.chat.assert_called_once_with(message="Hello", temperature=None)
+    llm_mock.chat.assert_called_once_with(
+        messages=[LLMMessage(role="user", content="Hello")], temperature=None
+    )
 
 
 def test_stream_chat_success(
@@ -218,7 +220,7 @@ def test_stream_chat_success(
     }
 
     llm_mock.stream_chat.assert_called_once_with(
-        message="Hello",
+        messages=[LLMMessage(role="user", content="Hello")],
         temperature=0.5,
     )
 

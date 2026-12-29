@@ -13,6 +13,7 @@ from app.exception_handlers import register_exception_handlers
 from app.llm.client import LLMClient
 from app.middleware import register_middleware
 from app.routers.chat import router as chat_router
+from app.routers.conversations import router as conversations_router
 from app.routers.health import router as health_router
 from app.routers.users import router as users_router
 
@@ -59,6 +60,9 @@ app.include_router(
     tags=["Users"],
 )
 app.include_router(chat_router, prefix="/chat", tags=["Chat"])
+app.include_router(
+    conversations_router, prefix="/conversations", tags=["Conversations"]
+)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 

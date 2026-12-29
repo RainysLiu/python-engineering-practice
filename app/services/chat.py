@@ -1,6 +1,7 @@
 from collections.abc import Iterator
 
 from app.llm.client import LLMClient
+from app.llm.schemas import LLMMessage
 from app.schemas.chat import (
     ChatRequest,
     ChatResponse,
@@ -16,7 +17,7 @@ class ChatService:
 
     def chat(self, request: ChatRequest) -> ChatResponse:
         result = self._llm_client.chat(
-            message=request.message,
+            messages=[LLMMessage(role="user", content=request.message)],
             temperature=request.temperature,
         )
 
@@ -33,7 +34,7 @@ class ChatService:
         total_tokens: int | None = None
 
         for chunk in self._llm_client.stream_chat(
-            message=request.message,
+            messages=[LLMMessage(role="user", content=request.message)],
             temperature=request.temperature,
         ):
             if chunk.total_tokens is not None:

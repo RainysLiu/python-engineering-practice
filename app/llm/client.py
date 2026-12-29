@@ -9,7 +9,7 @@ from openai import (
     OpenAI,
     RateLimitError,
 )
-from pydantic import BaseModel
+from openai.types.chat import ChatCompletionMessageParam
 
 from app.core.config import LLMConfig
 from app.llm.exceptions import (
@@ -20,17 +20,7 @@ from app.llm.exceptions import (
     LLMResponseError,
     LLMTimeoutError,
 )
-
-
-class LLMResponse(BaseModel):
-    content: str
-    model: str
-    total_tokens: int | None = None
-
-
-class LLMStreamChunk(BaseModel):
-    content: str = ""
-    total_tokens: int | None = None
+from app.llm.schemas import LLMMessage, LLMResponse, LLMStreamChunk
 
 
 class LLMClient:
@@ -48,19 +38,47 @@ class LLMClient:
     def model(self) -> str:
         return self._settings.llm_model
 
+    @staticmethod
+    def _to_openai_messages(
+        messages: list[LLMMessage],
+    ) -> list[ChatCompletionMessageParam]:
+        result: list[ChatCompletionMessageParam] = []
+
+        for message in messages:
+            if message.role == "system":
+                result.append(
+                    {
+                        "role": "system",
+                        "content": message.content,
+                    }
+                )
+
+            elif message.role == "user":
+                result.append(
+                    {
+                        "role": "user",
+                        "content": message.content,
+                    }
+                )
+
+            else:
+                result.append(
+                    {
+                        "role": "assistant",
+                        "content": message.content,
+                    }
+                )
+
+        return result
+
     def _stream_chat(
         self,
-        message: str,
+        messages: list[LLMMessage],
         temperature: float | None = None,
     ) -> Iterator[LLMStreamChunk]:
         response = self._client.chat.completions.create(
             model=self._settings.llm_model,
-            messages=[
-                {
-                    "role": "user",
-                    "content": message,
-                }
-            ],
+            messages=self._to_openai_messages(messages),
             temperature=(
                 temperature
                 if temperature is not None
@@ -96,12 +114,12 @@ class LLMClient:
 
     def stream_chat(
         self,
-        message: str,
+        messages: list[LLMMessage],
         temperature: float | None = None,
     ) -> Iterator[LLMStreamChunk]:
         try:
             yield from self._stream_chat(
-                message=message,
+                messages=messages,
                 temperature=temperature,
             )
 
@@ -122,14 +140,14 @@ class LLMClient:
 
     def chat(
         self,
-        message: str,
+        messages: list[LLMMessage],
         temperature: float | None = None,
     ) -> LLMResponse:
         content_parts: list[str] = []
         total_tokens: int | None = None
 
         for chunk in self.stream_chat(
-            message=message,
+            messages=messages,
             temperature=temperature,
         ):
             if chunk.content:

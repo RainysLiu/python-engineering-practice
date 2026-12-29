@@ -13,7 +13,7 @@ from openai import (
 from pydantic import HttpUrl, SecretStr
 
 from app.core.config import LLMConfig
-from app.llm.client import LLMClient, LLMStreamChunk
+from app.llm.client import LLMClient
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -22,6 +22,7 @@ from app.llm.exceptions import (
     LLMResponseError,
     LLMTimeoutError,
 )
+from app.llm.schemas import LLMMessage, LLMStreamChunk
 
 
 @pytest.fixture
@@ -64,6 +65,17 @@ def make_chunk(content: str | None) -> MagicMock:
     return chunk
 
 
+def make_messages(
+    content: str = "Hello",
+) -> list[LLMMessage]:
+    return [
+        LLMMessage(
+            role="user",
+            content=content,
+        )
+    ]
+
+
 def make_usage_chunk(total_tokens: int) -> MagicMock:
     chunk = MagicMock()
     chunk.choices = []
@@ -94,7 +106,7 @@ def test_chat_success(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    result = llm_client.chat("Hello")
+    result = llm_client.chat(make_messages())
 
     assert result.content == "Hello World"
     assert result.model == "test-model"
@@ -122,7 +134,7 @@ def test_chat_zero_temperature(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    llm_client.chat("Hello", temperature=0.0)
+    llm_client.chat(make_messages(), temperature=0.0)
 
     kwargs = openai_mock.chat.completions.create.call_args.kwargs
 
@@ -142,7 +154,7 @@ def test_chat_without_usage(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    result = llm_client.chat("Hello")
+    result = llm_client.chat(make_messages())
 
     assert result.content == "Hello World"
     assert result.total_tokens is None
@@ -166,7 +178,7 @@ def test_chat_empty_content(
         LLMResponseError,
         match="LLM returned empty content",
     ):
-        llm_client.chat("Hello")
+        llm_client.chat(make_messages())
 
 
 def test_chat_skip_empty_chunks(
@@ -185,7 +197,7 @@ def test_chat_skip_empty_chunks(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    result = llm_client.chat("Hello")
+    result = llm_client.chat(make_messages())
 
     assert result.content == "Hello World"
     assert result.total_tokens == 50
@@ -218,7 +230,7 @@ def test_chat_timeout(
     openai_mock.chat.completions.create.side_effect = error
 
     with pytest.raises(LLMTimeoutError) as exc_info:
-        llm_client.chat("Hello")
+        llm_client.chat(make_messages())
 
     assert exc_info.value.__cause__ is error
 
@@ -278,7 +290,7 @@ def test_chat_sdk_error(
     openai_mock.chat.completions.create.side_effect = error
 
     with pytest.raises(expected_error) as exc_info:
-        llm_client.chat("Hello")
+        llm_client.chat(make_messages())
 
     assert type(exc_info.value) is expected_error
     assert exc_info.value.__cause__ is error
@@ -328,7 +340,7 @@ def test_chat_stream_error(
     openai_mock.chat.completions.create.return_value = stream
 
     with pytest.raises(expected_error) as exc_info:
-        llm_client.chat("Hello")
+        llm_client.chat(make_messages())
 
     assert type(exc_info.value) is expected_error
     assert exc_info.value.__cause__ is error
@@ -347,7 +359,7 @@ def test_chat_unexpected_error(
     openai_mock.chat.completions.create.side_effect = error
 
     with pytest.raises(AttributeError) as exc_info:
-        llm_client.chat("Hello")
+        llm_client.chat(make_messages())
 
     assert exc_info.value is error
 
@@ -367,7 +379,7 @@ def test_stream_chat_success(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    chunks = list(llm_client.stream_chat("Hello"))
+    chunks = list(llm_client.stream_chat(make_messages("Hello")))
 
     assert chunks == [
         LLMStreamChunk(content="Hello"),
@@ -393,7 +405,7 @@ def test_stream_chat_lazy_execution(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    generator = llm_client.stream_chat("Hello")
+    generator = llm_client.stream_chat(make_messages())
 
     openai_mock.chat.completions.create.assert_not_called()
 
@@ -428,7 +440,7 @@ def test_stream_chat_read_error(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    generator = llm_client.stream_chat("Hello")
+    generator = llm_client.stream_chat(make_messages("Hello"))
 
     first_chunk = next(generator)
 
@@ -455,7 +467,7 @@ def test_stream_chat_early_close(
 
     openai_mock.chat.completions.create.return_value = stream
 
-    generator = llm_client.stream_chat("Hello")
+    generator = llm_client.stream_chat(make_messages())
 
     first_chunk = next(generator)
 
@@ -471,3 +483,95 @@ def test_stream_chat_early_close(
 
     with pytest.raises(StopIteration):
         next(generator)
+
+
+def test_chat_with_history(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    messages = [
+        LLMMessage(role="system", content="You are an assistant."),
+        LLMMessage(role="user", content="My name is Ang."),
+        LLMMessage(role="assistant", content="Hello, Ang."),
+        LLMMessage(role="user", content="What is my name?"),
+    ]
+
+    stream = make_stream(
+        [
+            make_chunk("Your name is Ang."),
+            make_usage_chunk(50),
+        ]
+    )
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    result = llm_client.chat(messages)
+
+    assert result.content == "Your name is Ang."
+    assert result.total_tokens == 50
+
+    kwargs = openai_mock.chat.completions.create.call_args.kwargs
+
+    assert kwargs["messages"] == [
+        {"role": "system", "content": "You are an assistant."},
+        {"role": "user", "content": "My name is Ang."},
+        {"role": "assistant", "content": "Hello, Ang."},
+        {"role": "user", "content": "What is my name?"},
+    ]
+
+
+def test_stream_chat_with_history(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    messages = [
+        LLMMessage(role="user", content="Hello"),
+        LLMMessage(role="assistant", content="Hi"),
+        LLMMessage(role="user", content="How are you?"),
+    ]
+
+    stream = make_stream(
+        [
+            make_chunk("I am"),
+            make_chunk(" fine."),
+            make_usage_chunk(30),
+        ]
+    )
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    chunks = list(llm_client.stream_chat(messages))
+
+    assert chunks == [
+        LLMStreamChunk(content="I am"),
+        LLMStreamChunk(content=" fine."),
+        LLMStreamChunk(total_tokens=30),
+    ]
+
+    kwargs = openai_mock.chat.completions.create.call_args.kwargs
+
+    assert kwargs["messages"] == [
+        {"role": "user", "content": "Hello"},
+        {"role": "assistant", "content": "Hi"},
+        {"role": "user", "content": "How are you?"},
+    ]
+
+
+def test_chat_does_not_mutate_messages(
+    llm_client: LLMClient,
+    openai_mock: MagicMock,
+) -> None:
+    messages = [
+        LLMMessage(role="user", content="Hello"),
+        LLMMessage(role="assistant", content="Hi"),
+    ]
+
+    original_messages = [message.model_copy(deep=True) for message in messages]
+
+    stream = make_stream([make_chunk("Test response")])
+
+    openai_mock.chat.completions.create.return_value = stream
+
+    llm_client.chat(messages)
+
+    assert messages == original_messages

@@ -3,8 +3,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.llm.client import LLMStreamChunk
 from app.llm.exceptions import LLMTimeoutError
+from app.llm.schemas import LLMMessage, LLMStreamChunk
 from app.schemas.chat import (
     ChatRequest,
     ChatStreamDone,
@@ -46,7 +46,9 @@ def test_stream_chat_success(
     ]
 
     llm_mock.stream_chat.assert_called_once_with(
-        message="Hello",
+        messages=[
+            LLMMessage(role="user", content="Hello"),
+        ],
         temperature=0.5,
     )
 

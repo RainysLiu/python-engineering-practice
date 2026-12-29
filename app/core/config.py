@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     ollama_timeout: float = Field(default=120.0, gt=0)
     ollama_max_retries: int = Field(default=0, ge=0)
 
+    dev_user_id: int | None = Field(default=None, gt=0)
+
     @model_validator(mode="after")
     def validate_provider(self) -> Self:
         if self.llm_provider == "dashscope":

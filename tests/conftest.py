@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.database import Base, get_db
 from app.dependencies import get_redis
-from app.llm.client import LLMClient, LLMResponse
+from app.llm.client import LLMClient
+from app.llm.schemas import LLMResponse
 from app.main import app
 
 load_dotenv()

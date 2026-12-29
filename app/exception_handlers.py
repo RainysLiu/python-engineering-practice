@@ -6,7 +6,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.exceptions import UserAlreadyExistsError, UserNotFoundError
+from app.exceptions import (
+    ConversationNotFoundError,
+    UserAlreadyExistsError,
+    UserNotFoundError,
+)
 from app.llm.exceptions import (
     LLMAuthenticationError,
     LLMConnectionError,
@@ -177,6 +181,23 @@ async def user_exists_handler(
     )
 
 
+async def conversation_not_found_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, ConversationNotFoundError):
+        raise exc
+
+    return JSONResponse(
+        status_code=404,
+        content={
+            "code": 404,
+            "message": str(exc),
+            "path": request.url.path,
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(LLMError, llm_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
@@ -184,3 +205,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(Exception, global_exception_handler)
     app.add_exception_handler(UserNotFoundError, user_not_found_handler)
     app.add_exception_handler(UserAlreadyExistsError, user_exists_handler)
+    app.add_exception_handler(
+        ConversationNotFoundError,
+        conversation_not_found_handler,
+    )
