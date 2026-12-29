@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator
 
 from app.llm.client import LLMClient
 from app.llm.schemas import LLMMessage
@@ -30,7 +30,7 @@ class ChatService:
     def stream_chat(
         self,
         request: ChatRequest,
-    ) -> Iterator[ChatStreamEvent]:
+    ) -> Generator[ChatStreamEvent, None, None]:
         total_tokens: int | None = None
 
         for chunk in self._llm_client.stream_chat(

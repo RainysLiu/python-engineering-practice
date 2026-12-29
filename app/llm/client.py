@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 
 import httpx2
 from openai import (
@@ -116,7 +116,7 @@ class LLMClient:
         self,
         messages: list[LLMMessage],
         temperature: float | None = None,
-    ) -> Iterator[LLMStreamChunk]:
+    ) -> Generator[LLMStreamChunk]:
         try:
             yield from self._stream_chat(
                 messages=messages,

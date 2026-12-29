@@ -1,6 +1,6 @@
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models.message import Message
@@ -9,6 +9,12 @@ type MessageRole = Literal["system", "user", "assistant"]
 
 type MessageStatus = Literal[
     "generating",
+    "completed",
+    "failed",
+    "cancelled",
+]
+
+type FinalMessageStatus = Literal[
     "completed",
     "failed",
     "cancelled",
@@ -80,3 +86,32 @@ def update_message(
     message.total_tokens = total_tokens
 
     db.flush()
+
+
+def finalize_assistant_message(
+    db: Session,
+    conversation_id: int,
+    message_id: int,
+    content: str,
+    status: FinalMessageStatus,
+    total_tokens: int | None = None,
+) -> bool:
+    stmt = (
+        update(Message)
+        .where(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+            Message.status == "generating",
+        )
+        .values(
+            content=content,
+            status=status,
+            total_tokens=total_tokens,
+        )
+        .returning(Message.id)
+    )
+
+    updated_id = db.scalar(stmt)
+
+    return updated_id is not None

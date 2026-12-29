@@ -1,18 +1,22 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
+from fastapi.responses import StreamingResponse
 
 from app.dependencies import (
+    ConversationChatServiceDep,
     ConversationServiceDep,
     CurrentUserIdDep,
 )
 from app.models.conversation import Conversation
 from app.models.message import Message
+from app.schemas.chat import ChatRequest, ChatResponse
 from app.schemas.conversation import (
     ConversationCreate,
     ConversationResponse,
     MessageResponse,
 )
+from app.sse import generate_sse
 
 router = APIRouter()
 
@@ -94,4 +98,47 @@ def list_messages(
     return service.list_messages(
         conversation_id=conversation_id,
         user_id=user_id,
+    )
+
+
+@router.post(
+    "/{conversation_id}/chat",
+    response_model=ChatResponse,
+)
+def chat(
+    conversation_id: int,
+    request: ChatRequest,
+    service: ConversationChatServiceDep,
+    user_id: CurrentUserIdDep,
+) -> ChatResponse:
+    return service.chat(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        request=request,
+    )
+
+
+@router.post(
+    "/{conversation_id}/chat/stream",
+    response_class=StreamingResponse,
+)
+def stream_chat(
+    conversation_id: int,
+    request: ChatRequest,
+    service: ConversationChatServiceDep,
+    user_id: CurrentUserIdDep,
+) -> StreamingResponse:
+    events = service.stream_chat(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        request=request,
+    )
+
+    return StreamingResponse(
+        generate_sse(events),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )

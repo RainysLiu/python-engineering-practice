@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.exceptions import (
     ConversationNotFoundError,
+    MessageStateConflictError,
     UserAlreadyExistsError,
     UserNotFoundError,
 )
@@ -198,6 +199,23 @@ async def conversation_not_found_handler(
     )
 
 
+async def message_state_conflict_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, MessageStateConflictError):
+        raise exc
+
+    return JSONResponse(
+        status_code=409,
+        content={
+            "code": 409,
+            "message": str(exc),
+            "path": request.url.path,
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(LLMError, llm_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
@@ -209,3 +227,4 @@ def register_exception_handlers(app: FastAPI) -> None:
         ConversationNotFoundError,
         conversation_not_found_handler,
     )
+    app.add_exception_handler(MessageStateConflictError, message_state_conflict_handler)
