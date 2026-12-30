@@ -1,6 +1,7 @@
+from datetime import timedelta
 from typing import Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
 from app.models.message import Message
@@ -37,6 +38,7 @@ def create_message(
         status=status,
         model=model,
         total_tokens=total_tokens,
+        heartbeat_at=func.now() if status == "generating" else None,
     )
 
     db.add(message)
@@ -96,6 +98,34 @@ def finalize_assistant_message(
     status: FinalMessageStatus,
     total_tokens: int | None = None,
 ) -> bool:
+    stmt = update(Message).where(
+        Message.id == message_id,
+        Message.conversation_id == conversation_id,
+        Message.role == "assistant",
+        Message.status == "generating",
+    )
+
+    if status == "completed":
+        stmt = stmt.where(
+            Message.cancel_requested.is_(False),
+        )
+
+    stmt = stmt.values(
+        content=content,
+        status=status,
+        total_tokens=total_tokens,
+    ).returning(Message.id)
+
+    result = db.execute(stmt).scalar_one_or_none()
+
+    return result is not None
+
+
+def request_message_cancellation(
+    db: Session,
+    conversation_id: int,
+    message_id: int,
+) -> bool:
     stmt = (
         update(Message)
         .where(
@@ -103,15 +133,91 @@ def finalize_assistant_message(
             Message.conversation_id == conversation_id,
             Message.role == "assistant",
             Message.status == "generating",
+            Message.cancel_requested.is_(False),
+        )
+        .values(cancel_requested=True)
+        .returning(Message.id)
+    )
+
+    result = db.execute(stmt).scalar_one_or_none()
+
+    return result is not None
+
+
+def is_cancellation_requested(
+    db: Session,
+    conversation_id: int,
+    message_id: int,
+) -> bool:
+    stmt = select(Message.cancel_requested).where(
+        Message.id == message_id,
+        Message.conversation_id == conversation_id,
+        Message.role == "assistant",
+        Message.status == "generating",
+    )
+
+    result = db.execute(stmt).scalar_one_or_none()
+
+    return result is True
+
+
+def update_message_heartbeat(
+    db: Session,
+    conversation_id: int,
+    message_id: int,
+) -> bool:
+    stmt = (
+        update(Message)
+        .where(
+            Message.id == message_id,
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+            Message.status == "generating",
+            Message.cancel_requested.is_(False),
         )
         .values(
-            content=content,
-            status=status,
-            total_tokens=total_tokens,
+            heartbeat_at=func.now(),
         )
         .returning(Message.id)
     )
 
-    updated_id = db.scalar(stmt)
+    result = db.execute(stmt).scalar_one_or_none()
 
-    return updated_id is not None
+    return result is not None
+
+
+def recover_stale_messages(
+    db: Session,
+    conversation_id: int,
+    timeout_seconds: int,
+) -> int:
+    if timeout_seconds <= 0:
+        raise ValueError("timeout_seconds must be positive")
+
+    last_active_at = func.coalesce(
+        Message.heartbeat_at,
+        Message.created_at,
+    )
+
+    timeout = timedelta(seconds=timeout_seconds)
+
+    stmt = (
+        update(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.role == "assistant",
+            Message.status == "generating",
+            last_active_at < func.now() - timeout,
+        )
+        .values(
+            status=case(
+                (Message.cancel_requested.is_(True), "cancelled"),
+                else_="failed",
+            ),
+        )
+        .returning(Message.id)
+    )
+
+    recovered_ids = db.execute(stmt).scalars().all()
+
+    return len(recovered_ids)

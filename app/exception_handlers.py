@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.exceptions import (
+    ConversationBusyError,
     ConversationNotFoundError,
     MessageStateConflictError,
     UserAlreadyExistsError,
@@ -216,6 +217,23 @@ async def message_state_conflict_handler(
     )
 
 
+async def conversation_busy_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    if not isinstance(exc, ConversationBusyError):
+        raise exc
+
+    return JSONResponse(
+        status_code=409,
+        content={
+            "code": 409,
+            "message": str(exc),
+            "path": request.url.path,
+        },
+    )
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(LLMError, llm_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
@@ -228,3 +246,4 @@ def register_exception_handlers(app: FastAPI) -> None:
         conversation_not_found_handler,
     )
     app.add_exception_handler(MessageStateConflictError, message_state_conflict_handler)
+    app.add_exception_handler(ConversationBusyError, conversation_busy_handler)

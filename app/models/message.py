@@ -2,12 +2,15 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     String,
     Text,
+    and_,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -36,6 +39,13 @@ class Message(Base):
 
     status: Mapped[str] = mapped_column(String(20))
 
+    cancel_requested: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
     model: Mapped[str | None] = mapped_column(String(100))
 
     total_tokens: Mapped[int | None]
@@ -43,6 +53,11 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
+    )
+
+    heartbeat_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     conversation: Mapped["Conversation"] = relationship(
@@ -54,6 +69,15 @@ class Message(Base):
             "ix_messages_conversation_id_id",
             conversation_id,
             id,
+        ),
+        Index(
+            "uq_messages_generating_assistant",
+            conversation_id,
+            unique=True,
+            postgresql_where=and_(
+                role == "assistant",
+                status == "generating",
+            ),
         ),
         CheckConstraint(
             "role IN ('system', 'user', 'assistant')",

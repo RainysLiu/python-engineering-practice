@@ -2,71 +2,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.dependencies import get_current_user_id
-from app.main import app
 from app.models.conversation import Conversation
 from app.models.user import User
-from app.repositories import conversation as conversation_repository
-
-
-@pytest.fixture
-def current_user(db_session: Session) -> User:
-    user = User(
-        username="conversation_user",
-        email="conversation_user@example.com",
-    )
-
-    db_session.add(user)
-    db_session.flush()
-
-    return user
-
-
-@pytest.fixture
-def other_user(db_session: Session) -> User:
-    user = User(
-        username="other_conversation_user",
-        email="other_conversation_user@example.com",
-    )
-
-    db_session.add(user)
-    db_session.flush()
-
-    return user
-
-
-@pytest.fixture
-def authenticated_client(
-    client: TestClient,
-    current_user: User,
-) -> TestClient:
-    app.dependency_overrides[get_current_user_id] = lambda: current_user.id
-
-    return client
-
-
-@pytest.fixture
-def conversation(
-    db_session: Session,
-    current_user: User,
-) -> Conversation:
-    return conversation_repository.create_conversation(
-        db=db_session,
-        user_id=current_user.id,
-        title="Test Conversation",
-    )
-
-
-@pytest.fixture
-def other_conversation(
-    db_session: Session,
-    other_user: User,
-) -> Conversation:
-    return conversation_repository.create_conversation(
-        db=db_session,
-        user_id=other_user.id,
-        title="Private Conversation",
-    )
 
 
 def test_create_conversation(

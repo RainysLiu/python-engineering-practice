@@ -11,16 +11,16 @@ from app.repositories import message as message_repository
 
 def test_create_conversation(
     db_session: Session,
-    test_user: User,
+    current_user: User,
 ) -> None:
     conversation = conversation_repository.create_conversation(
         db=db_session,
-        user_id=test_user.id,
+        user_id=current_user.id,
         title="Python Learning",
     )
 
     assert conversation.id is not None
-    assert conversation.user_id == test_user.id
+    assert conversation.user_id == current_user.id
     assert conversation.title == "Python Learning"
     assert conversation.created_at is not None
     assert conversation.updated_at is not None
@@ -28,13 +28,13 @@ def test_create_conversation(
 
 def test_get_conversation_by_id(
     db_session: Session,
-    test_user: User,
+    current_user: User,
     conversation: Conversation,
 ) -> None:
     result = conversation_repository.get_conversation_by_id(
         db=db_session,
         conversation_id=conversation.id,
-        user_id=test_user.id,
+        user_id=current_user.id,
     )
 
     assert result is not None
@@ -44,13 +44,13 @@ def test_get_conversation_by_id(
 
 def test_get_conversation_wrong_user(
     db_session: Session,
-    another_user: User,
+    other_user: User,
     conversation: Conversation,
 ) -> None:
     result = conversation_repository.get_conversation_by_id(
         db=db_session,
         conversation_id=conversation.id,
-        user_id=another_user.id,
+        user_id=other_user.id,
     )
 
     assert result is None
@@ -58,24 +58,22 @@ def test_get_conversation_wrong_user(
 
 def test_list_conversations(
     db_session: Session,
-    test_user: User,
-    another_user: User,
+    current_user: User,
+    other_user: User,
 ) -> None:
     first = conversation_repository.create_conversation(
-        db_session, test_user.id, "First"
+        db_session, current_user.id, "First"
     )
 
     second = conversation_repository.create_conversation(
-        db_session, test_user.id, "Second"
+        db_session, current_user.id, "Second"
     )
 
     third = conversation_repository.create_conversation(
-        db_session, test_user.id, "Third"
+        db_session, current_user.id, "Third"
     )
 
-    conversation_repository.create_conversation(
-        db_session, another_user.id, "Other User"
-    )
+    conversation_repository.create_conversation(db_session, other_user.id, "Other User")
 
     first.updated_at = datetime(2026, 1, 1, tzinfo=UTC)
     second.updated_at = datetime(2026, 1, 2, tzinfo=UTC)
@@ -85,7 +83,7 @@ def test_list_conversations(
 
     results = conversation_repository.list_conversations(
         db=db_session,
-        user_id=test_user.id,
+        user_id=current_user.id,
     )
 
     assert [item.id for item in results] == [
@@ -96,7 +94,7 @@ def test_list_conversations(
 
     page = conversation_repository.list_conversations(
         db=db_session,
-        user_id=test_user.id,
+        user_id=current_user.id,
         offset=1,
         limit=1,
     )

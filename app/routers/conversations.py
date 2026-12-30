@@ -10,7 +10,7 @@ from app.dependencies import (
 )
 from app.models.conversation import Conversation
 from app.models.message import Message
-from app.schemas.chat import ChatRequest, ChatResponse
+from app.schemas.chat import ChatCancellationResponse, ChatRequest, ChatResponse
 from app.schemas.conversation import (
     ConversationCreate,
     ConversationResponse,
@@ -128,7 +128,7 @@ def stream_chat(
     service: ConversationChatServiceDep,
     user_id: CurrentUserIdDep,
 ) -> StreamingResponse:
-    events = service.stream_chat(
+    assistant_message_id, events = service.stream_chat(
         conversation_id=conversation_id,
         user_id=user_id,
         request=request,
@@ -140,5 +140,28 @@ def stream_chat(
         headers={
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
+            "X-Assistant-Message-ID": str(assistant_message_id),
         },
+    )
+
+
+@router.post(
+    "/{conversation_id}/messages/{message_id}/cancel",
+    response_model=ChatCancellationResponse,
+    status_code=202,
+)
+def cancel_message(
+    conversation_id: int,
+    message_id: int,
+    user_id: CurrentUserIdDep,
+    service: ConversationChatServiceDep,
+) -> ChatCancellationResponse:
+    service.cancel_message(
+        conversation_id=conversation_id,
+        message_id=message_id,
+        user_id=user_id,
+    )
+
+    return ChatCancellationResponse(
+        message_id=message_id,
     )

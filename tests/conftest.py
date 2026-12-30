@@ -7,14 +7,18 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from redis import Redis
 from sqlalchemy import URL, create_engine
-from sqlalchemy.orm import Session
+from sqlalchemy.engine import Connection
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.database import Base, get_db
-from app.dependencies import get_redis
+from app.dependencies import get_redis, get_session_factory
 from app.llm.client import LLMClient
 from app.llm.schemas import LLMResponse
 from app.main import app
+from app.models.conversation import Conversation
+from app.models.user import User
+from app.repositories import conversation as conversation_repository
 
 load_dotenv()
 
@@ -59,29 +63,44 @@ def setup_test_database() -> Generator[None, None, None]:
 
 
 @pytest.fixture
-def db_session(
+def db_connection(
     setup_test_database: None,
-) -> Generator[Session, None, None]:
+) -> Generator[Connection, None, None]:
     connection = test_engine.connect()
     transaction = connection.begin()
 
-    session = Session(
-        bind=connection,
+    try:
+        yield connection
+    finally:
+        try:
+            transaction.rollback()
+        finally:
+            connection.close()
+
+
+@pytest.fixture
+def db_session(
+    db_connection: Connection,
+) -> Generator[Session, None, None]:
+    with Session(
+        bind=db_connection,
+        join_transaction_mode="create_savepoint",
+        autoflush=False,
+        expire_on_commit=False,
+    ) as session:
+        yield session
+
+
+@pytest.fixture
+def db_session_factory(
+    db_connection: Connection,
+) -> sessionmaker[Session]:
+    return sessionmaker(
+        bind=db_connection,
         join_transaction_mode="create_savepoint",
         autoflush=False,
         expire_on_commit=False,
     )
-
-    try:
-        yield session
-    finally:
-        try:
-            session.close()
-        finally:
-            try:
-                transaction.rollback()
-            finally:
-                connection.close()
 
 
 @pytest.fixture
@@ -112,6 +131,7 @@ def llm_mock() -> MagicMock:
 @pytest.fixture
 def client(
     db_session: Session,
+    db_session_factory: sessionmaker[Session],
     redis_mock: MagicMock,
     llm_mock: MagicMock,
 ) -> Generator[TestClient, None, None]:
@@ -120,10 +140,14 @@ def client(
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
 
+    def override_get_session_factory() -> sessionmaker[Session]:
+        return db_session_factory
+
     def override_get_redis() -> Redis:
         return redis_mock
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_session_factory] = override_get_session_factory
     app.dependency_overrides[get_redis] = override_get_redis
 
     try:
@@ -136,3 +160,53 @@ def client(
     finally:
         app.dependency_overrides.clear()
         app.dependency_overrides.update(original_overrides)
+
+
+@pytest.fixture
+def current_user(db_session: Session) -> User:
+    user = User(
+        username="conversation_user",
+        email="conversation_user@example.com",
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    return user
+
+
+@pytest.fixture
+def other_user(db_session: Session) -> User:
+    user = User(
+        username="other_conversation_user",
+        email="other_conversation_user@example.com",
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    return user
+
+
+@pytest.fixture
+def conversation(
+    db_session: Session,
+    current_user: User,
+) -> Conversation:
+    return conversation_repository.create_conversation(
+        db=db_session,
+        user_id=current_user.id,
+        title="Test Conversation",
+    )
+
+
+@pytest.fixture
+def other_conversation(
+    db_session: Session,
+    other_user: User,
+) -> Conversation:
+    return conversation_repository.create_conversation(
+        db=db_session,
+        user_id=other_user.id,
+        title="Private Conversation",
+    )

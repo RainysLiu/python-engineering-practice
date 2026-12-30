@@ -37,3 +37,8 @@ class ChatStreamError(BaseModel):
 
 
 type SSEEvent = ChatStreamEvent | ChatStreamError
+
+
+class ChatCancellationResponse(BaseModel):
+    message_id: int
+    cancel_requested: Literal[True] = True
