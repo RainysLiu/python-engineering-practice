@@ -8,9 +8,7 @@ function parseSSEEvent(rawEvent) {
         if (line.startsWith("event:")) {
             event = line.slice(6).trim();
         } else if (line.startsWith("data:")) {
-            dataLines.push(
-                line.slice(5).replace(/^ /, "")
-            );
+            dataLines.push(line.slice(5).replace(/^ /, ""));
         }
     }
 
@@ -24,26 +22,21 @@ function parseSSEEvent(rawEvent) {
     };
 }
 
-
-export async function* streamChat(message, signal) {
-    const response = await fetch("/chat/stream", {
+export async function* streamChat(conversationId, message, signal) {
+    const response = await fetch(`/conversations/${conversationId}/chat/stream`, {
         method: "POST",
         headers: {
             "Content-Type": "application/json",
-            "Accept": "text/event-stream",
+            Accept: "text/event-stream",
         },
-        body: JSON.stringify({
-            message,
-        }),
+        body: JSON.stringify({ message }),
         signal,
     });
 
     if (!response.ok) {
         const error = await response.json().catch(() => null);
 
-        throw new Error(
-            error?.message ?? `HTTP error: ${response.status}`
-        );
+        throw new Error(error?.message ?? `HTTP error: ${response.status}`);
     }
 
     if (!response.body) {
@@ -56,6 +49,12 @@ export async function* streamChat(message, signal) {
         throw new Error("Invalid response content type");
     }
 
+    const messageId = Number(response.headers.get("X-Assistant-Message-ID"));
+
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) {
+        throw new Error("Invalid assistant message ID");
+    }
+
     const reader = response.body.getReader();
     const decoder = new TextDecoder("utf-8");
 
@@ -63,6 +62,15 @@ export async function* streamChat(message, signal) {
     let streamEnded = false;
 
     try {
+        signal?.throwIfAborted();
+
+        yield {
+            event: "start",
+            data: {
+                messageId,
+            },
+        };
+
         while (true) {
             signal?.throwIfAborted();
 
@@ -83,9 +91,7 @@ export async function* streamChat(message, signal) {
             for (const rawEvent of events) {
                 signal?.throwIfAborted();
 
-                const parsed = parseSSEEvent(
-                    rawEvent.replace(/\r\n/g, "\n")
-                );
+                const parsed = parseSSEEvent(rawEvent.replace(/\r\n/g, "\n"));
 
                 if (!parsed) {
                     continue;
@@ -95,6 +101,7 @@ export async function* streamChat(message, signal) {
 
                 if (
                     parsed.event === "done" ||
+                    parsed.event === "cancelled" ||
                     parsed.event === "error"
                 ) {
                     return;

@@ -1,57 +1,68 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <head>
+        <meta charset="UTF-8" />
 
-    <title>AI Chat Playground</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-    <link rel="stylesheet" href="/static/style.css">
+        <title>AI Chat Workspace</title>
 
-    <script type="module" src="/static/app.js"></script>
-</head>
+        <link rel="stylesheet" href="/static/style.css" />
 
-<body>
-    <main class="container">
-        <header>
-            <h1>AI Chat Playground</h1>
-            <p>FastAPI · Multi-Provider · SSE</p>
-        </header>
+        <script type="module" src="/static/app.js"></script>
+    </head>
 
-        <section id="messages" class="messages">
-            <div class="empty-state" id="empty-state">
-                开始一次 AI 对话
-            </div>
-        </section>
+    <body>
+        <div id="initial-loading" role="status">正在加载会话…</div>
+        <div class="workspace" id="workspace" hidden>
+            <aside class="sidebar">
+                <div class="brand">AI Workspace</div>
 
-        <section class="status-bar">
-            <span id="status">Ready</span>
-            <span id="model">Model: -</span>
-            <span id="usage">Tokens: -</span>
-        </section>
+                <button id="new-chat-btn" type="button">+ 新建会话</button>
 
-        <form id="chat-form">
-            <textarea
-                id="message-input"
-                placeholder="输入问题，Enter 发送，Shift + Enter 换行"
-                rows="3"
-                required
-            ></textarea>
+                <div class="sidebar-title">历史会话</div>
 
-            <div class="actions">
-                <button id="clear-btn" type="button">
-                    清空
-                </button>
+                <nav id="conversation-list" class="conversation-list"></nav>
 
-                <button id="stop-btn" type="button" disabled>
-                    停止生成
-                </button>
+                <button id="load-more-btn" type="button" hidden>加载更多</button>
 
-                <button id="send-btn" type="submit">
-                    发送
-                </button>
-            </div>
-        </form>
-    </main>
-</body>
+                <div class="sidebar-footer">FastAPI · PostgreSQL · LLM</div>
+            </aside>
+
+            <main class="chat-panel">
+                <header class="chat-header">
+                    <h2 id="conversation-title">AI Chat</h2>
+
+                    <button id="delete-chat-btn" type="button" disabled>删除会话</button>
+                </header>
+
+                <section id="messages" class="messages" aria-live="polite">
+                    <div id="empty-state" class="empty-state">选择或创建一个会话</div>
+                </section>
+
+                <section class="status-bar">
+                    <span id="status">Loading...</span>
+                    <span id="model">Model: -</span>
+                    <span id="usage">Tokens: -</span>
+                </section>
+
+                <form id="chat-form">
+                    <textarea
+                        id="message-input"
+                        placeholder="输入问题，Enter 发送，Shift + Enter 换行"
+                        rows="3"
+                        maxlength="4000"
+                        required
+                        disabled
+                    ></textarea>
+
+                    <div class="actions">
+                        <button id="stop-btn" type="button" disabled>停止生成</button>
+
+                        <button id="send-btn" type="submit" disabled>发送</button>
+                    </div>
+                </form>
+            </main>
+        </div>
+    </body>
 </html>
