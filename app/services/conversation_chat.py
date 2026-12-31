@@ -21,6 +21,7 @@ from app.repositories.message import FinalMessageStatus
 from app.schemas.chat import (
     ChatRequest,
     ChatResponse,
+    ChatStreamCancelled,
     ChatStreamDone,
     ChatStreamEvent,
     ChatStreamMessage,
@@ -383,6 +384,10 @@ class ConversationChatService:
             if not updated:
                 raise MessageStateConflictError(prepared.assistant_message_id)
 
+            yield ChatStreamCancelled(
+                message_id=prepared.assistant_message_id,
+            )
+
             return
 
         try:
@@ -415,6 +420,9 @@ class ConversationChatService:
                 )
 
                 if cancelled_updated:
+                    yield ChatStreamCancelled(
+                        message_id=prepared.assistant_message_id,
+                    )
                     return
 
             raise MessageStateConflictError(prepared.assistant_message_id)

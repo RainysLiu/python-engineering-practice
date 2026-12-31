@@ -27,7 +27,12 @@ class ChatStreamDone(BaseModel):
     usage: int | None = None
 
 
-type ChatStreamEvent = ChatStreamMessage | ChatStreamDone
+class ChatStreamCancelled(BaseModel):
+    event: Literal["cancelled"] = "cancelled"
+    message_id: int
+
+
+type ChatStreamEvent = (ChatStreamMessage | ChatStreamDone | ChatStreamCancelled)
 
 
 class ChatStreamError(BaseModel):

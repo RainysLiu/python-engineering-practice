@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.models.conversation import Conversation
 from app.models.message import Message
 from app.models.user import User
-from app.schemas.chat import ChatRequest, ChatStreamMessage
+from app.schemas.chat import ChatRequest, ChatStreamCancelled, ChatStreamMessage
 from app.services import conversation_chat
 from app.services.conversation_chat import ConversationChatService
 from tests.helpers.chat import make_chat_stream
@@ -63,6 +63,11 @@ def test_stream_chat_cancel_during_generation(
         message_id=message_id,
         user_id=user_id,
     )
+
+    cancelled_event = next(events)
+
+    assert isinstance(cancelled_event, ChatStreamCancelled)
+    assert cancelled_event.message_id == message_id
 
     with pytest.raises(StopIteration):
         next(events)
@@ -120,6 +125,11 @@ def test_stream_chat_cancel_before_completion(
         message_id=message_id,
         user_id=user_id,
     )
+
+    cancelled_event = next(events)
+
+    assert isinstance(cancelled_event, ChatStreamCancelled)
+    assert cancelled_event.message_id == message_id
 
     with pytest.raises(StopIteration):
         next(events)
