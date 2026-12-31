@@ -689,7 +689,9 @@ async function initialize() {
     } finally {
         state.busy = false;
         document.getElementById("initial-loading").hidden = true;
-        document.getElementById("workspace").hidden = false;
+        const workspace = document.getElementById("workspace");
+        workspace.inert = false;
+        workspace.setAttribute("aria-busy", "false");
         updateControls();
         scrollToBottom();
     }
